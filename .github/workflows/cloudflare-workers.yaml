@@ -1,0 +1,66 @@
+name: Reusable Cloudflare Workers
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: "Node.js version to use"
+        type: string
+        default: "lts/*"
+      working-directory:
+        description: "Working directory for the Workers project"
+        type: string
+        default: "."
+      install-command:
+        description: "Command used to install project dependencies"
+        type: string
+        default: "npm ci --ignore-scripts"
+      deploy-command:
+        description: "Command used to build, migrate and deploy the Worker"
+        type: string
+        default: "npm run deploy"
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
+
+permissions:
+  contents: read
+
+# One deployment at a time, never cancelled halfway through a migration.
+concurrency:
+  group: cf-workers-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare Workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Install Dependencies
+        run: ${{ inputs.install-command }}
+
+      - name: Deploy to Cloudflare Workers
+        run: ${{ inputs.deploy-command }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
